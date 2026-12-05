@@ -10,6 +10,7 @@ zyke_systems {
     "framework",
     "inventory",
     "target",
+    "interaction",
     "notification",
 }
 

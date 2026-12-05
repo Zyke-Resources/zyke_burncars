@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Anulează",
 
     -- Keybinds
-    ["keybind:tamper"] = "Sabotează motorul unui vehicul",
     ["keybind:cancelTamper"] = "Anulează mersul spre un motor",
 }

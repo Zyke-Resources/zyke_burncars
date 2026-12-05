@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "إلغاء",
 
     -- Keybinds
-    ["keybind:tamper"] = "العبث بمحرك مركبة",
     ["keybind:cancelTamper"] = "إلغاء المشي إلى المحرك",
 }

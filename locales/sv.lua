@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Avbryt",
 
     -- Keybinds
-    ["keybind:tamper"] = "Mixtra med en fordonsmotor",
     ["keybind:cancelTamper"] = "Avbryt gången fram till en motor",
 }

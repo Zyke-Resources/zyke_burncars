@@ -1,7 +1,7 @@
 # [> Download](https://github.com/ZykeWasTaken/zyke_burncars/releases/latest)
 
 ## Dependencies
-- https://github.com/ZykeWasTaken/zyke_lib (2.11.3 or newer, for interest point markers)
+- https://github.com/ZykeWasTaken/zyke_lib (a version with `Z.interact`, 2.13.5 or newer)
 
 ## Items
 Copy the item definitions from `extras/` into your inventory resource (`ox_inventory.lua` or `qb_items.lua`), and the icons from `extras/images/256/` into your inventory's image folder.

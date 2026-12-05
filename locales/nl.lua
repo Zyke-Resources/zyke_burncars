@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Annuleren",
 
     -- Keybinds
-    ["keybind:tamper"] = "Met een voertuigmotor knoeien",
     ["keybind:cancelTamper"] = "Lopen naar een motor annuleren",
 }

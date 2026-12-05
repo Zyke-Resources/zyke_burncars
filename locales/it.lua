@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Annulla",
 
     -- Keybinds
-    ["keybind:tamper"] = "Manomettere il motore di un veicolo",
     ["keybind:cancelTamper"] = "Annulla l'avvicinamento al motore",
 }

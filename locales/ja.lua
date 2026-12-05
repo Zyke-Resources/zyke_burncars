@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "キャンセル",
 
     -- Keybinds
-    ["keybind:tamper"] = "車両のエンジンに細工する",
     ["keybind:cancelTamper"] = "エンジンへの移動をキャンセル",
 }

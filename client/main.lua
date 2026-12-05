@@ -1,21 +1,18 @@
--- Marks the engine of nearby vehicles while the player carries the needed items; aiming at one shows
--- the tamper key there through zyke_lib interest points, and pressing it walks the player up to the
--- engine to work on it. With the target interaction a target menu option starts the tamper instead.
+-- Marks the engine of nearby vehicles while the player carries the needed items, through Z.interact:
+-- the server's interaction system shows each engine, and using one walks the player up to it to work
+-- on it. With the target interaction the tamper is an option in the vehicle's target menu instead.
 -- The server validates the tamper and burns the vehicle on its owner
 
-local tamperKey = "zyke_burncars_tamper"
 local cancelKey = "zyke_burncars_cancel"
 local cancelMouseKey = "zyke_burncars_cancelmouse"
 local cancelPromptId = "cancelTamper"
-local markerSet = "engines"
 -- Vehicles whose origin is further away than this get no marker
 local searchDistance = 8.0
 -- Metres from the player an engine can be tampered with at
 local tamperReach = 2.0
 -- Markers show a little past the reach, so the player is guided over before they can tamper
 local markerDistance = 3.5
-local refreshInterval = 250
--- How often the carried items are read while no marker is shown
+-- How often the carried items are read
 local itemCheckInterval = 1000
 -- A line of sight ray ending this close to a marker still sees it, since it sits on the body
 local sightTolerance = 0.5
@@ -70,17 +67,11 @@ local reasonHints = {
     vehicleRunning = "hint:vehicleRunning",
 }
 
----@type table<string, TamperTarget>
-local targets = {}
 local tampering = false
 local cancelled = false
 local movementReleased = false
-local markersShown = false
 local hasItems = false
 local nextItemCheck = 0
-local tamperKeyRegistered = false
----@type integer | nil
-local vehicleTargetId
 
 ---@param ped integer
 ---@return boolean canTamper
@@ -202,77 +193,50 @@ local function isEngineOffered(reason)
     return reason ~= "engineDestroyed" and (not reason or Config.Settings.alwaysShowMarkers)
 end
 
----@param markers InterestPoint[]
+-- The engine of a vehicle the player is close to and can see. Vehicles only this client knows about,
+-- such as showroom cars, can't be validated by the server, and ignored ones are left alone completely
 ---@param vehicle integer
----@param reason? string @ Locale key for why the vehicle can't be tampered with
----@param pedCoords vector3
----@param origin vector3
----@param ped integer
-local function addEngineMarker(markers, vehicle, reason, pedCoords, origin, ped)
+---@return InteractionSpot[] spots
+local function getEngineSpots(vehicle)
+    if (not NetworkGetEntityIsNetworked(vehicle) or IsVehicleIgnored(vehicle)) then return {} end
+    if (not isCarryingItems()) then return {} end
+
+    local reason = GetBurnBlockReason(vehicle)
+    if (not isEngineOffered(reason)) then return {} end
+
+    local ped = PlayerPedId()
     local target = createTarget(vehicle)
     local offset = target.offset
     local point = GetOffsetFromEntityInWorldCoords(vehicle, offset.x, offset.y, offset.z)
-    if (#(point - pedCoords) > markerDistance or not isPointVisible(point, vehicle, origin, ped)) then return end
+    if (#(point - GetEntityCoords(ped)) > markerDistance) then return {} end
 
-    local id = tostring(vehicle)
+    -- A target menu opens on what the player looks at and walks them over from marker range
+    local isTarget = Z.interact.getSystem() == "target"
+    if (not isTarget and not isPointVisible(point, vehicle, GetFinalRenderedCamCoord(), ped)) then return {} end
 
-    targets[id] = target
-    markers[#markers + 1] = {
-        id = id,
-        entity = vehicle,
-        offset = offset,
-        key = "+" .. tamperKey,
-        label = T("tamper"),
-        hint = reason and reasonHints[reason] and T(reasonHints[reason]) or nil,
+    target.reason = reason
+
+    return {{
+        id = "engine",
+        coords = point,
+        reach = isTarget and markerDistance or tamperReach,
+        showDistance = markerDistance,
         opacity = reason and blockedOpacity or nil,
-        reach = tamperReach,
-    }
+        data = target,
+    }}
 end
 
-local function hideMarkers()
-    if (not markersShown) then return end
-
-    markersShown = false
-    Z.clearInterestPoints(markerSet)
+---@return boolean offered
+local function canOfferEngines()
+    return canPedTamper(PlayerPedId())
 end
 
-local function refreshMarkers()
-    targets = {}
+---@param ctx InteractionContext
+---@return string? hint @ Why the engine can't be tampered with
+local function getEngineHint(ctx)
+    local hint = ctx.data.reason and reasonHints[ctx.data.reason]
 
-    local ped = PlayerPedId()
-    if (not canPedTamper(ped)) then hideMarkers() return end
-
-    local pedCoords = GetEntityCoords(ped)
-    local vehicles = GetGamePool("CVehicle")
-    local nearby = {}
-
-    -- Vehicles only this client knows about, such as showroom cars, can't be validated by the server,
-    -- and ignored ones are left alone completely
-    for i = 1, #vehicles do
-        local vehicle = vehicles[i]
-
-        if (#(GetEntityCoords(vehicle) - pedCoords) <= searchDistance and NetworkGetEntityIsNetworked(vehicle) and not IsVehicleIgnored(vehicle)) then
-            nearby[#nearby + 1] = vehicle
-        end
-    end
-
-    -- The inventory is only read once there is a vehicle to mark
-    if (#nearby == 0 or not isCarryingItems()) then hideMarkers() return end
-
-    local origin = GetFinalRenderedCamCoord()
-    local markers = {}
-
-    for i = 1, #nearby do
-        local vehicle = nearby[i]
-        local reason = GetBurnBlockReason(vehicle)
-
-        if (isEngineOffered(reason)) then
-            addEngineMarker(markers, vehicle, reason, pedCoords, origin, ped)
-        end
-    end
-
-    markersShown = true
-    Z.setInterestPoints(markerSet, markers, {aim = true})
+    return hint and T(hint) or nil
 end
 
 -- In front of the bumper, or behind it for a rear engine, and beside a bike on the player's side; on
@@ -512,60 +476,29 @@ local function tamperVehicle(target)
     notifyResult(notification)
 end
 
----@param target TamperTarget
-local function startTamper(target)
-    -- Set before anything yields, so a second press can not start another tamper
-    tampering = true
-    hideMarkers()
+---@param ctx InteractionContext
+---@return boolean? started @ False when the engine can't be tampered with right now
+local function startTamper(ctx)
+    ---@type TamperTarget
+    local target = ctx.data
+    if (not DoesEntityExist(target.vehicle) or not canPedTamper(PlayerPedId())) then return end
 
-    -- Key and target callbacks come in from zyke_lib and the tamper yields through the walk and the progress bar
-    CreateThread(function()
-        tamperVehicle(target)
-        tampering = false
-    end)
-end
-
-local function onTamperPressed()
-    -- Read at the press, so it is the engine shown on the marker right now
-    local id = Z.getAimedInterestPoint(markerSet)
-    local target = id and targets[id]
-    if (not target or not DoesEntityExist(target.vehicle)) then return end
-    if (not canPedTamper(PlayerPedId())) then return end
-
+    -- Read again at the press, as the vehicle can have been started since the engine was marked
     local reason = GetBurnBlockReason(target.vehicle)
 
     if (reason) then
-        Z.shakeInterestPoint(markerSet, id)
         Z.notify(reason)
 
-        return
+        return false
     end
 
-    startTamper(target)
-end
+    -- Set before anything yields, so a second press can not start another tamper
+    tampering = true
 
--- Vehicles only this client knows about can't be validated by the server, and ignored ones are left
--- alone completely
----@param vehicle integer
----@return boolean canInteract
-local function canTargetVehicle(vehicle)
-    if (not canPedTamper(PlayerPedId())) then return false end
-    if (not NetworkGetEntityIsNetworked(vehicle) or IsVehicleIgnored(vehicle)) then return false end
-    if (not isCarryingItems()) then return false end
+    Z.interact.refresh()
+    tamperVehicle(target)
 
-    return isEngineOffered(GetBurnBlockReason(vehicle))
-end
-
----@param data table | integer @ ox_target passes a table with the entity, qb-target only the entity
-local function onTargetSelected(data)
-    local vehicle = type(data) == "table" and data.entity or data
-    if (type(vehicle) ~= "number" or not DoesEntityExist(vehicle)) then return end
-    if (not canPedTamper(PlayerPedId())) then return end
-
-    local reason = GetBurnBlockReason(vehicle)
-    if (reason) then Z.notify(reason) return end
-
-    startTamper(createTarget(vehicle))
+    tampering = false
 end
 
 local function onCancelPressed()
@@ -577,40 +510,28 @@ local function registerCancelKeys()
     Z.registerKey(cancelMouseKey, "MOUSE_RIGHT", T("keybind:cancelTamper"), onCancelPressed, nil, "mouse_button")
 end
 
--- Only registered for interaction points, so target mode does not list a key that does nothing
-local function registerTamperKey()
-    tamperKeyRegistered = true
-
-    Z.registerKey(tamperKey, "E", T("keybind:tamper"), onTamperPressed)
-end
-
----@return integer | nil targetId
-local function addVehicleTarget()
-    return Z.target.addGlobalVehicle({
-        distance = markerDistance,
+-- Also run on a language change, as a target menu keeps the label it was added with
+local function registerEngines()
+    Z.interact.add("engines", {
+        scope = "vehicle",
+        spots = getEngineSpots,
+        enabled = canOfferEngines,
+        showDistance = searchDistance,
         options = {
-            {
-                icon = "fas fa-fire",
-                label = T("tamper"),
-                canInteract = canTargetVehicle,
-                onSelect = onTargetSelected,
-            },
+            {id = "tamper", label = T("tamper"), icon = "fas fa-fire", hint = getEngineHint, onSelect = startTamper},
         },
     })
 end
 
+Z.interact.configure({style = Config.Settings.interaction == "target" and "target" or "point"})
+
 registerCancelKeys()
+registerEngines()
 
 -- Key descriptions and the target option keep the text they were registered with
 Z.onLanguageChange(function()
     registerCancelKeys()
-
-    if (tamperKeyRegistered) then registerTamperKey() end
-    if (not vehicleTargetId) then return end
-
-    Z.target.remove(vehicleTargetId)
-
-    vehicleTargetId = addVehicleTarget()
+    registerEngines()
 end)
 
 -- Only the owner's door state replicates, so the server sends this to whoever owns the vehicle
@@ -656,23 +577,4 @@ RegisterNetEvent("zyke_burncars:BurnVehicle", function(netId)
 
     Wait(invincibleTailMs)
     if (DoesEntityExist(vehicle)) then SetEntityInvincible(vehicle, false) end
-end)
-
-CreateThread(function()
-    -- zyke_lib picks the target system while it loads
-    while (not HasLoaderFinished) do Wait(100) end
-
-    if (Config.Settings.interaction == "target") then
-        vehicleTargetId = addVehicleTarget()
-        if (vehicleTargetId) then return end
-
-        print(("^3[%s] interaction is set to \"target\" but neither ox_target nor qb-target is started, using interaction points^7"):format(ResName))
-    end
-
-    registerTamperKey()
-
-    while (true) do
-        refreshMarkers()
-        Wait(refreshInterval)
-    end
 end)

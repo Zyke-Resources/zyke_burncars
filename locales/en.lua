@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Cancel",
 
     -- Keybinds
-    ["keybind:tamper"] = "Tamper with a vehicle engine",
     ["keybind:cancelTamper"] = "Cancel walking to an engine",
 }

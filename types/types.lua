@@ -3,6 +3,7 @@
 ---@field offset vector3 @ Engine cover marker local to the vehicle
 ---@field rear boolean @ The engine sits in the rear
 ---@field bike boolean
+---@field reason? string @ Locale key for why the vehicle can't be tampered with
 
 ---@class EngineLayout
 ---@field rear boolean @ The engine sits in the rear half of the vehicle

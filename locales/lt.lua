@@ -22,6 +22,5 @@ return {
     ["tamperCancel"] = "Atšaukti",
 
     -- Keybinds
-    ["keybind:tamper"] = "Sugadinti transporto priemonės variklį",
     ["keybind:cancelTamper"] = "Atšaukti ėjimą prie variklio",
 }
